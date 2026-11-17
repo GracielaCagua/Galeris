@@ -660,6 +660,9 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
                 object.userData.modelId = resource.id;
                 object.userData.resourceType = resource.type;
               }
+              if (object.userData.frame && object.userData.imageResourceId === id) {
+                object.userData.imageResourceId = resource.id;
+              }
             });
             notify(`${file.name} guardado como cuadro en tu biblioteca`);
           })
