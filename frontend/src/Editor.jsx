@@ -145,6 +145,7 @@ function addImageToFrame(frame, texture, resource) {
     new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide, roughness: 0.8 })
   );
   mesh.position.set(0, frameHeight / 2, -0.07);
+  mesh.scale.y = -1;
   mesh.userData.frameImage = true;
   mesh.userData.resourceId = resource.id;
   mesh.castShadow = true;
