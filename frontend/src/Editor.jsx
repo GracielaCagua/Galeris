@@ -100,6 +100,30 @@ function createWall(width = 4, height = 3) {
   return group;
 }
 
+function createImageFrame(texture) {
+  const image = texture.image;
+  const aspect = image?.width && image?.height ? image.width / image.height : 1;
+  const height = 2;
+  const width = height * aspect;
+  const group = new THREE.Group();
+  const material = new THREE.MeshStandardMaterial({
+    map: texture,
+    side: THREE.DoubleSide,
+    roughness: 0.8
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
+  mesh.position.y = height / 2;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  group.add(mesh);
+  group.userData.imageFrame = true;
+  group.userData.width = width;
+  group.userData.height = height;
+  group.userData.hasCollision = true;
+  group.userData.collision = { enabled: true, type: "box", width, height, thickness: 0.08 };
+  return group;
+}
+
 const round = (value) => Number(value.toFixed(4));
 const bytes = (value) => `${(value / 1024 / 1024).toFixed(2)} MB`;
 
@@ -525,6 +549,14 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
 
   const placeResource = (resource) => {
     if (mode === "view") return notify("Cambia a Crear o Editar para modificar la escena.");
+    if (resource.type === "image" && !resource.factory) {
+      if (!resource.fileUrl) return notify("La imagen todavía no está disponible.");
+      new THREE.TextureLoader().load(resource.fileUrl, (texture) => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        placeResource({ ...resource, factory: () => createImageFrame(texture.clone()) });
+      }, undefined, () => notify(`No se pudo cargar "${resource.name}".`));
+      return;
+    }
     const object = resource.factory ? resource.factory() : createPrimitive(resource.type);
     object.userData = {
       modelId: resource.id,
@@ -541,7 +573,50 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   };
 
   const loadModel = (file) => {
-    if (!file || !/(\.glb|\.gltf)$/i.test(file.name)) return notify("Selecciona un archivo .glb o .gltf.");
+    if (!file || !/(\.glb|\.gltf|\.jpg|\.jpeg|\.png|\.webp|\.bmp|\.tga)$/i.test(file.name)) {
+      return notify("Selecciona un archivo GLB, glTF, JPG, JPEG, PNG, WEBP, BMP o TGA.");
+    }
+    if (/\.(jpg|jpeg|png|webp|bmp|tga)$/i.test(file.name)) {
+      const url = URL.createObjectURL(file);
+      new THREE.TextureLoader().load(url, (texture) => {
+        const id = `image-${String(idRef.current++).padStart(3, "0")}`;
+        const localResource = {
+          id,
+          name: file.name.replace(/\.(jpg|jpeg|png|webp|bmp|tga)$/i, ""),
+          type: "image",
+          source: `${file.name} · ${bytes(file.size)}`,
+          factory: () => createImageFrame(texture.clone())
+        };
+        texture.colorSpace = THREE.SRGBColorSpace;
+        setResources((current) => [...current, localResource]);
+        placeResource(localResource);
+        const uploadPromise = api.uploadResource(session.access_token, file)
+          .then((resource) => {
+            setResources((current) => current.map((entry) => entry.id === id
+              ? { ...entry, id: resource.id, type: resource.type, source: `${file.name} · ${bytes(file.size)}`, fileUrl: api.resourceFileUrl(resource) }
+              : entry));
+            objectsRef.current.forEach((object) => {
+              if (object.userData.resourceId === id) {
+                object.userData.resourceId = resource.id;
+                object.userData.modelId = resource.id;
+                object.userData.resourceType = resource.type;
+              }
+            });
+            notify(`${file.name} guardado como cuadro en tu biblioteca`);
+          })
+          .catch((error) => {
+            uploadErrorsRef.current.add(id);
+            notify(error.message || "No se pudo guardar la imagen.");
+          })
+          .finally(() => pendingUploadsRef.current.delete(id));
+        pendingUploadsRef.current.set(id, uploadPromise);
+        URL.revokeObjectURL(url);
+      }, undefined, () => {
+        URL.revokeObjectURL(url);
+        notify("No se pudo cargar la imagen.");
+      });
+      return;
+    }
     const url = URL.createObjectURL(file);
     loaderRef.current.load(url, (gltf) => {
       const id = `model-${String(idRef.current++).padStart(3, "0")}`;
@@ -728,6 +803,15 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
           object = resource.factory();
         } else if (resource.type === "cube" || resource.type === "sphere" || saved.resourceType === "cube" || saved.resourceType === "sphere") {
           object = createPrimitive(resource.type || saved.resourceType);
+        } else if (resource.type === "image" && resource.fileUrl) {
+          const texture = await new Promise((resolve, reject) => new THREE.TextureLoader().load(
+            resource.fileUrl,
+            resolve,
+            undefined,
+            reject
+          ));
+          texture.colorSpace = THREE.SRGBColorSpace;
+          object = createImageFrame(texture);
         } else if (resource.fileUrl) {
           try {
             object = await new Promise((resolve, reject) => loaderRef.current.load(resource.fileUrl, (gltf) => resolve(gltf.scene), undefined, reject));
@@ -875,9 +959,9 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
           </section>
           <section className="panel-section">
             <div className="section-heading"><div><p className="eyebrow">RECURSOS</p><h2>Biblioteca 3D</h2></div><span className="count-badge">{resources.length}</span></div>
-            <label className="upload-zone" htmlFor="model-input"><span className="upload-icon">＋</span><strong>Importar modelo</strong><small>GLB / glTF · arrastra o selecciona</small></label>
-            <input id="model-input" type="file" accept=".glb,.gltf,.bin,model/gltf-binary,model/gltf+json" hidden onChange={(event) => loadModel(event.target.files[0])} />
-            <div className="resource-list">{resources.map((resource) => <div className="resource-card" key={resource.id} onClick={() => placeResource(resource)}><div className="resource-icon">◇</div><div className="resource-info"><strong>{resource.name}</strong><small>{resource.source}</small></div><span className="add-icon">+</span>{resource.fileUrl && <button className="resource-delete" type="button" aria-label={`Eliminar ${resource.name}`} title="Eliminar de la biblioteca" disabled={mode === "view"} onClick={(event) => { event.stopPropagation(); removeResource(resource); }}>×</button>}</div>)}</div>
+            <label className="upload-zone" htmlFor="model-input"><span className="upload-icon">＋</span><strong>Importar modelo o cuadro</strong><small>GLB / glTF · JPG / PNG / WEBP / BMP / TGA</small></label>
+            <input id="model-input" type="file" accept=".glb,.gltf,.bin,.jpg,.jpeg,.png,.webp,.bmp,.tga,model/gltf-binary,model/gltf+json,image/*" hidden onChange={(event) => loadModel(event.target.files[0])} />
+            <div className="resource-list">{resources.map((resource) => <div className="resource-card" key={resource.id} onClick={() => placeResource(resource)}><div className="resource-icon">{resource.type === "image" ? "▧" : "◇"}</div><div className="resource-info"><strong>{resource.name}</strong><small>{resource.source}</small></div><span className="add-icon">+</span>{resource.fileUrl && <button className="resource-delete" type="button" aria-label={`Eliminar ${resource.name}`} title="Eliminar de la biblioteca" disabled={mode === "view"} onClick={(event) => { event.stopPropagation(); removeResource(resource); }}>×</button>}</div>)}</div>
           </section>
           <section className="panel-section">
             <div className="section-heading"><div><p className="eyebrow">ESCENA ACTUAL</p><h2>Objetos colocados</h2></div><span className="count-badge">{objects.length}</span></div>
@@ -888,7 +972,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
         <section className="viewport-shell" onDragOver={(event) => { event.preventDefault(); setDropActive(true); }} onDragLeave={() => setDropActive(false)} onDrop={(event) => { event.preventDefault(); setDropActive(false); loadModel(event.dataTransfer.files[0]); }}>
           <div className="viewport-toolbar"><div className="toolbar-status"><span className="status-dot"></span>{modeLabels[mode][0]}</div><div className="gizmo-tools">{[["translate", "↕ Mover"], ["rotate", "↻ Rotar"], ["scale", "⤢ Escalar"]].map(([key, label]) => <button key={key} className={`gizmo-tool ${gizmoMode === key ? "active" : ""}`} onClick={() => setGizmoMode(key)}>{label}</button>)}</div><div className="toolbar-help">Haz clic en un objeto y arrastra sus controles</div><span className="selection-label">{selectedObject?.userData.modelName || "Sin selección"}</span></div>
           <div ref={viewportRef} className="viewport"></div>
-          {dropActive && <div className="drop-hint visible">Suelta un archivo GLB/glTF para importarlo</div>}
+          {dropActive && <div className="drop-hint visible">Suelta un modelo o una imagen para importarlo</div>}
           <div className="viewport-footer"><span>Y arriba · unidades en metros</span><span>{modeLabels[mode][1]}</span></div>
         </section>
         <aside className="inspector">
