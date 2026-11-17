@@ -1,13 +1,16 @@
 :root {
   color-scheme: dark;
-  --bg: #0b0d12;
-  --panel: #12151d;
-  --panel-2: #171b24;
-  --border: #262d3b;
-  --muted: #7f899c;
-  --text: #f2f5fa;
-  --accent: #b9f36d;
-  --accent-dark: #8ac63f;
+  --bg: #10182a;
+  --panel: #182238;
+  --panel-2: #202c46;
+  --border: #33425f;
+  --muted: #a4afc4;
+  --text: #f7f9ff;
+  --accent: #ff9a1f;
+  --accent-dark: #e85d04;
+  --brand-blue: #062b59;
+  --brand-purple: #6f00d9;
+  --brand-magenta: #e50087;
   --danger: #ff6b73;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -19,6 +22,7 @@ button, input { font: inherit; }
 button { cursor: pointer; }
 .topbar { height: 72px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding: 0 24px; background: rgba(18, 21, 29, .94); }
 .brand { display: flex; align-items: center; gap: 11px; min-width: 230px; }
+.app-logo { width: 34px; height: 34px; object-fit: contain; }
 .brand-mark { width: 31px; height: 31px; display: grid; place-items: center; color: var(--accent); border: 1px solid var(--accent-dark); border-radius: 9px; font-size: 14px; }
 .brand strong { display: block; letter-spacing: .15em; font-size: 12px; }
 .brand span { color: var(--muted); font-size: 11px; }
@@ -30,8 +34,8 @@ button { cursor: pointer; }
 .button:hover:not(:disabled) { border-color: var(--accent-dark); }
 .button.secondary { color: var(--accent); }
 .button.danger { color: var(--danger); }
-.button.primary { background: var(--accent); border-color: var(--accent); color: #17200d; }
-.button.primary:hover:not(:disabled) { background: #c9ff85; border-color: #c9ff85; }
+.button.primary { background: linear-gradient(110deg, var(--brand-purple), var(--brand-magenta), var(--accent)); border-color: var(--brand-magenta); color: #fff; }
+.button.primary:hover:not(:disabled) { filter: brightness(1.12); }
 .button.destructive { background: var(--danger); border-color: var(--danger); color: #28090c; }
 .button.destructive:hover:not(:disabled) { background: #ff8a90; border-color: #ff8a90; }
 .button:disabled { cursor: not-allowed; opacity: .4; }
@@ -138,10 +142,11 @@ kbd { background: var(--panel-2); border: 1px solid var(--border); color: var(--
 .editor-logout:hover { color: var(--danger); border-color: var(--danger); }
 
 /* ---------- Inicio de sesión ---------- */
-.login-shell { height: 100vh; overflow-y: auto; display: grid; grid-template-columns: 1.05fr .95fr; background: var(--bg); }
-.login-intro { display: flex; flex-direction: column; padding: 44px 52px; border-right: 1px solid var(--border); background: radial-gradient(circle at 12% 12%, rgba(185, 243, 109, .1), transparent 42%), radial-gradient(circle at 88% 84%, rgba(114, 168, 255, .08), transparent 40%), var(--panel); }
+.login-shell { position: relative; isolation: isolate; height: 100vh; overflow-y: auto; display: grid; grid-template-columns: 1.05fr .95fr; background: var(--bg); }
+.login-shell::before { display: none; }
+.login-intro { position: relative; z-index: 1; display: flex; flex-direction: column; padding: 44px 52px; border-right: 1px solid var(--border); background: radial-gradient(circle at 12% 12%, rgba(111, 0, 217, .24), transparent 42%), radial-gradient(circle at 88% 84%, rgba(255, 154, 31, .16), transparent 40%), rgba(24, 34, 56, .72); }
 .login-brand { display: flex; align-items: center; gap: 12px; }
-.login-brand .brand-mark { width: 38px; height: 38px; font-size: 16px; }
+.login-logo { width: 58px; height: 58px; object-fit: contain; flex: 0 0 auto; filter: drop-shadow(0 8px 18px rgba(111, 0, 217, .25)); }
 .login-brand strong { display: block; letter-spacing: .22em; font-size: 14px; }
 .login-brand span { color: var(--muted); font-size: 11px; }
 .login-hero { margin: auto 0; max-width: 560px; }
@@ -153,8 +158,9 @@ kbd { background: var(--panel-2); border: 1px solid var(--border); color: var(--
 .login-features strong { display: block; font-size: 12px; }
 .login-features small { color: var(--muted); font-size: 10px; line-height: 1.5; display: block; margin-top: 3px; }
 .login-footnote { margin: 34px 0 0; color: #596274; font-size: 10px; letter-spacing: .08em; }
-.login-panel { display: grid; place-items: center; padding: 40px; }
-.login-card { width: 100%; max-width: 404px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 30px; box-shadow: 0 30px 80px rgba(0, 0, 0, .35); }
+.login-panel { position: relative; z-index: 1; display: grid; place-items: center; padding: 40px; overflow: hidden; background: #10182a; }
+.login-panel::before { content: ""; position: absolute; z-index: -1; inset: 2% 2%; background: url("/galeris-login-background.png") center / min(820px, 115%) no-repeat; opacity: .46; filter: drop-shadow(0 0 48px rgba(111, 0, 217, .78)); pointer-events: none; }
+.login-card { width: 100%; max-width: 404px; background: rgba(24, 34, 56, .88); border: 1px solid var(--border); border-radius: 14px; padding: 30px; box-shadow: 0 30px 80px rgba(0, 0, 0, .35); backdrop-filter: blur(2px); }
 .login-card header h2 { font-size: 24px; letter-spacing: -.02em; margin: 0 0 7px; }
 .login-card header p:last-child { color: var(--muted); font-size: 11px; margin: 0 0 22px; }
 .form-field { display: grid; gap: 6px; margin-bottom: 13px; }
@@ -174,7 +180,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--border); color: var(--
 .login-switch:hover { text-decoration: underline; }
 .form-field small { color: var(--muted); font-size: 9px; font-weight: 400; letter-spacing: 0; text-transform: none; }
 .session-loading { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--muted); font-size: 11px; background: var(--bg); }
-.session-loading .brand-mark { width: 44px; height: 44px; font-size: 18px; }
+.loading-logo { width: 64px; height: 64px; object-fit: contain; }
 
 /* ---------- Panel de administración ---------- */
 .admin-shell { height: 100vh; overflow-y: auto; background: radial-gradient(circle at 92% -10%, rgba(185, 243, 109, .07), transparent 34%), var(--bg); }
@@ -316,6 +322,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--border); color: var(--
 }
 @media (max-width: 900px) {
   .login-shell { grid-template-columns: 1fr; }
+  .login-panel::before { inset: 1% 2%; background-size: min(620px, 115%); opacity: .38; }
   .login-intro { display: none; }
   .login-panel { padding: 24px; }
   .admin-badge { display: none; }

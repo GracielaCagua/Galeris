@@ -394,7 +394,7 @@ export default function AdminPanel({ session, onLogout, onOpenEditor, onOpenProj
     <div className="admin-shell">
       <header className="admin-topbar">
         <div className="brand">
-          <div className="brand-mark">◆</div>
+          <img className="app-logo" src="/galeris-logo.png" alt="Galeris" />
           <div>
             <strong>GALERIS</strong>
             <span>Panel de administración</span>

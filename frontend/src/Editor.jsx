@@ -979,7 +979,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   return (
     <>
       <header className="topbar">
-        <div className="brand"><div className="brand-mark">◆</div><div><strong>MODEL FORGE</strong><span>Editor de escenas 3D · React + Vite</span></div></div>
+        <div className="brand"><img className="app-logo" src="/galeris-logo.png" alt="Galeris" /><div><strong>GALERIS</strong><span>Editor de escenas 3D</span></div></div>
         <div className="mode-switch">{Object.keys(modeLabels).map((key) => <button key={key} className={`mode-button ${mode === key ? "active" : ""}`} onClick={() => { setMode(key); if (key === "view") deselect(); }}>{key === "create" ? "✦ Crear" : key === "edit" ? "✎ Editar" : "◉ Visualizar"}</button>)}</div>
         <div className="top-actions">
           {session?.user?.role === "admin" && <button className="button secondary" onClick={onOpenAdmin}>Usuarios</button>}

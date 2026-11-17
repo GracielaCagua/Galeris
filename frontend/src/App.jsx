@@ -86,7 +86,7 @@ export default function App() {
   if (checking) {
     return (
       <main className="session-loading">
-        <div className="brand-mark">◆</div>
+        <img className="loading-logo" src="/galeris-logo.png" alt="Galeris" />
         <p>Comprobando tu sesión…</p>
       </main>
     );

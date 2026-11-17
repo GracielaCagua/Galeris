@@ -56,7 +56,7 @@ export default function LoginScreen({ onLogin, onVerified, notice }) {
     <main className="login-shell">
       <section className="login-intro">
         <div className="login-brand">
-          <div className="brand-mark">◆</div>
+          <img className="login-logo" src="/galeris-logo.png" alt="Galeris" />
           <div>
             <strong>GALERIS</strong>
             <span>Galerías 3D colaborativas</span>
@@ -75,7 +75,6 @@ export default function LoginScreen({ onLogin, onVerified, notice }) {
           <li><span>◈</span><div><strong>Modo usuario</strong><small>Cada persona trabaja con sus propios proyectos.</small></div></li>
           <li><span>◉</span><div><strong>Modo administrador</strong><small>Consulta todos los usuarios, roles y actividad.</small></div></li>
         </ul>
-        <p className="login-footnote">Proyecto de integración · Galeris</p>
       </section>
 
       <section className="login-panel">
