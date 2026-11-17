@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "../api.js";
 
-export default function LoginScreen({ onLogin, notice }) {
+export default function LoginScreen({ onLogin, onVerified, notice }) {
   const [registering, setRegistering] = useState(false);
   const [identifier, setIdentifier] = useState("");
   const [email, setEmail] = useState("");
@@ -10,6 +11,16 @@ export default function LoginScreen({ onLogin, notice }) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("token");
+    if (!token) return;
+    setSubmitting(true);
+    api.verifyEmail(token)
+      .then((result) => onVerified(result))
+      .catch((requestError) => setError(requestError.message || "No se pudo verificar el correo."))
+      .finally(() => setSubmitting(false));
+  }, [onLogin]);
 
   const submit = async (event) => {
     event.preventDefault();

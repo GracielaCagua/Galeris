@@ -41,12 +41,24 @@ export default function App() {
   }, []);
 
   const handleLogin = useCallback(async (usernameOrPayload, password) => {
-    const result = typeof usernameOrPayload === "string"
-      ? await api.login(usernameOrPayload, password)
-      : await api.register(usernameOrPayload);
+    const registering = typeof usernameOrPayload !== "string";
+    const result = registering
+      ? await api.register(usernameOrPayload)
+      : await api.login(usernameOrPayload, password);
+    if (registering) {
+      setNotice(result.message);
+      return result;
+    }
     saveSession(result);
     setSession(result);
     setNotice("");
+    setView(result.user.role === "admin" ? "admin" : "editor");
+  }, []);
+
+  const handleVerified = useCallback((result) => {
+    saveSession(result);
+    setSession(result);
+    setNotice("Correo verificado correctamente.");
     setView(result.user.role === "admin" ? "admin" : "editor");
   }, []);
 
@@ -69,7 +81,7 @@ export default function App() {
     });
   }, []);
 
-  if (!session) return <LoginScreen onLogin={handleLogin} notice={notice} />;
+  if (!session) return <LoginScreen onLogin={handleLogin} onVerified={handleVerified} notice={notice} />;
 
   if (checking) {
     return (
