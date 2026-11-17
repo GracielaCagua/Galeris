@@ -578,28 +578,32 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
     }
   }, [gizmoMode, mode]);
 
+  const placeImageInFrame = (resource, texture) => {
+    let frame = selectedRef.current?.userData.frame ? selectedRef.current : null;
+    if (!frame) {
+      frame = createFrame();
+      frame.position.set(0, 0, 0);
+      sceneRef.current.add(frame);
+      objectsRef.current.push(frame);
+    }
+    addImageToFrame(frame, texture, resource);
+    selectObject(frame);
+    notify(`${resource.name} colocado dentro del marco`);
+  };
+
   const placeResource = (resource) => {
     if (mode === "view") return notify("Cambia a Crear o Editar para modificar la escena.");
-    if (resource.type === "image" && !resource.factory) {
-      if (!resource.fileUrl) return notify("La imagen todavía no está disponible.");
-      new THREE.TextureLoader().load(resource.fileUrl, (texture) => {
-        texture.colorSpace = THREE.SRGBColorSpace;
-        placeResource({ ...resource, texture });
-      }, undefined, () => notify(`No se pudo cargar "${resource.name}".`));
-      return;
-    }
     if (resource.type === "image") {
-      let frame = selectedRef.current?.userData.frame ? selectedRef.current : null;
-      if (!frame) {
-        frame = createFrame();
-        frame.position.set(0, 0, 0);
-        sceneRef.current.add(frame);
-        objectsRef.current.push(frame);
+      if (resource.texture) {
+        placeImageInFrame(resource, resource.texture);
+      } else if (resource.fileUrl) {
+        new THREE.TextureLoader().load(resource.fileUrl, (texture) => {
+          texture.colorSpace = THREE.SRGBColorSpace;
+          placeImageInFrame(resource, texture);
+        }, undefined, () => notify(`No se pudo cargar "${resource.name}".`));
+      } else {
+        notify("La imagen todavía no está disponible.");
       }
-      addImageToFrame(frame, resource.texture || resource.factory().children[0]?.material.map, resource);
-      frame.userData.instanceId = frame.userData.instanceId || `frame-${Date.now()}`;
-      selectObject(frame);
-      notify(`${resource.name} colocado dentro del marco`);
       return;
     }
     if (resource.type === "frame") {
