@@ -20,6 +20,7 @@ const palette = [
   ["Marfil", "#e7e9ed"], ["Carbón", "#303742"], ["Arena", "#c4a484"],
   ["Terracota", "#bc5948"], ["Verde", "#64825a"], ["Azul", "#507bb8"]
 ];
+const imagePattern = /\.(png|jpe?g|webp|bmp)$/i;
 const floorColor = "#68717d";
 const wallColor = "#e7e9ed";
 const originalMaterials = new WeakMap();
@@ -65,6 +66,18 @@ function applyColor(object, color) {
     mesh.material = color ? (Array.isArray(original) ? original.map(tint) : tint(original)) : original;
   });
   object.userData.color = color || undefined;
+}
+
+function createImage(texture) {
+  const aspect = texture.image.width / texture.image.height;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({
+    map: texture, side: THREE.DoubleSide, transparent: true, alphaTest: 0.01
+  });
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(Math.min(1.5, 1.5 * aspect), Math.min(1.5, 1.5 / aspect)),
+    material
+  );
 }
 
 function createPrimitive(type) {
@@ -162,6 +175,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   const snapshotRef = useRef(null);
   const transformRef = useRef(null);
   const objectsRef = useRef([]);
+  const sceneRevisionRef = useRef(0);
   const selectedRef = useRef(null);
   const loaderRef = useRef(new GLTFLoader());
   const pointerRef = useRef(null);
@@ -367,6 +381,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
     };
     return () => {
       captureRef.current = null;
+      sceneRevisionRef.current += 1;
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", onResize);
       viewport.removeEventListener("pointerdown", pointerDown);
@@ -636,9 +651,26 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
     }
   }, [gizmoMode, mode]);
 
-  const placeResource = (resource) => {
+  const placeResource = async (resource) => {
     if (mode === "view") return notify("Cambia a Crear o Editar para modificar la escena.");
-    const object = resource.factory ? resource.factory() : createPrimitive(resource.type);
+    const revision = sceneRevisionRef.current;
+    let object;
+    try {
+      if (resource.factory) object = resource.factory();
+      else if (resource.type === "image") object = createImage(await new THREE.TextureLoader().loadAsync(resource.fileUrl));
+      else if (resource.fileUrl) object = (await loaderRef.current.loadAsync(resource.fileUrl)).scene;
+      else object = createPrimitive(resource.type);
+    } catch {
+      return notify(`No se pudo abrir "${resource.name}".`);
+    }
+    if (modeRef.current === "view" || revision !== sceneRevisionRef.current) {
+      if (resource.type === "image") {
+        object.material.map.dispose();
+        object.material.dispose();
+        object.geometry.dispose();
+      }
+      return;
+    }
     object.userData = {
       modelId: resource.id,
       resourceId: resource.id,
@@ -647,10 +679,36 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
       instanceId: `instance-${Date.now()}-${objectsRef.current.length + 1}`
     };
     object.position.set((objectsRef.current.length % 3 - 1) * 1.8, 0.7, Math.floor(objectsRef.current.length / 3) * 1.5);
+    if (resource.type === "image") {
+      object.position.set(0, 1.5, -sceneRef.current.userData.canvasSize.z / 2 + 0.11);
+    }
     sceneRef.current.add(object);
     objectsRef.current.push(object);
     selectObject(object);
     notify(`${resource.name} añadido a la escena`);
+  };
+
+  const importImage = async (file, logo = false) => {
+    if (modeRef.current === "view" || !file) return;
+    if (!imagePattern.test(file.name)) return notify("Selecciona una imagen PNG, JPG, WebP o BMP.");
+    const url = URL.createObjectURL(file);
+    try {
+      const texture = await new THREE.TextureLoader().loadAsync(url);
+      texture.dispose();
+      const resource = await api.uploadResource(session.access_token, file, logo ? "Logo de la universidad" : "Imágenes");
+      const entry = { ...resource, source: resource.category, fileUrl: api.resourceFileUrl(resource) };
+      setResources((current) => [...current.filter((item) => item.id !== entry.id), entry]);
+      notify(`${file.name} importado. Selecciónalo en la biblioteca para colocarlo.`);
+    } catch (error) {
+      notify(error.message || "No se pudo importar la imagen.");
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const importFile = (file) => {
+    if (imagePattern.test(file?.name || "")) return importImage(file);
+    if (modeRef.current !== "view" && file) loadModel(file);
   };
 
   const loadModel = (file) => {
@@ -790,6 +848,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   };
 
   const clearSceneSilently = () => {
+    sceneRevisionRef.current += 1;
     objectsRef.current
       .filter((object) => !object.userData.boundaryWall)
       .forEach((object) => sceneRef.current.remove(object));
@@ -799,6 +858,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
 
   const loadProjectScene = async (project) => {
     clearSceneSilently();
+    const revision = sceneRevisionRef.current;
     const data = project.data || {};
     rebuildCanvas({
       x: Math.max(1, Number(data.canvas?.blocksX) || 3),
@@ -809,6 +869,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
       applyColor(wall, data.canvas?.wallColors?.[wall.name]);
     });
     const storedResources = await api.listResources(session.access_token);
+    if (revision !== sceneRevisionRef.current) return;
     const resourcesById = new Map([...resources, ...storedResources.map((resource) => ({
       ...resource,
       fileUrl: api.resourceFileUrl(resource),
@@ -839,7 +900,9 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
           object = createPrimitive(resource.type || saved.resourceType);
         } else if (resource.fileUrl) {
           try {
-            object = await new Promise((resolve, reject) => loaderRef.current.load(resource.fileUrl, (gltf) => resolve(gltf.scene), undefined, reject));
+            object = resource.type === "image"
+              ? createImage(await new THREE.TextureLoader().loadAsync(resource.fileUrl))
+              : (await loaderRef.current.loadAsync(resource.fileUrl)).scene;
           } catch {
             notify(`No se pudo restaurar "${saved.modelName || resource.name}".`);
             continue;
@@ -857,6 +920,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
       object.position.set(saved.position?.x || 0, saved.position?.y || 0, saved.position?.z || 0);
       object.rotation.set(saved.rotation?.x || 0, saved.rotation?.y || 0, saved.rotation?.z || 0);
       object.scale.set(saved.scale?.x || 1, saved.scale?.y || 1, saved.scale?.z || 1);
+      if (revision !== sceneRevisionRef.current) return;
       if (saved.color) applyColor(object, saved.color);
       keepObjectOnFloor(object);
       sceneRef.current.add(object);
@@ -990,8 +1054,18 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
           </section>
           <section className="panel-section">
             <div className="section-heading"><div><p className="eyebrow">RECURSOS</p><h2>Biblioteca 3D</h2></div><span className="count-badge">{resources.length}</span></div>
-            <label className="upload-zone" htmlFor="model-input"><span className="upload-icon">＋</span><strong>Importar modelo</strong><small>GLB / glTF · arrastra o selecciona</small></label>
-            <input id="model-input" type="file" accept=".glb,.gltf,.bin,model/gltf-binary,model/gltf+json" hidden onChange={(event) => loadModel(event.target.files[0])} />
+            {mode !== "view" && <div className="asset-imports">
+              <button type="button" className="button" onClick={() => document.getElementById("model-input").click()}>
+                Importar modelo o imagen
+              </button>
+              <input id="model-input" type="file" accept=".glb,.gltf,.png,.jpg,.jpeg,.webp,.bmp" hidden
+                onChange={(event) => { importFile(event.target.files[0]); event.target.value = ""; }} />
+              <button type="button" className="button" onClick={() => document.getElementById("logo-input").click()}>
+                Cargar logo de la universidad
+              </button>
+              <input id="logo-input" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp" hidden
+                onChange={(event) => { importImage(event.target.files[0], true); event.target.value = ""; }} />
+            </div>}
             <div className="resource-list">{resources.map((resource) => <div className="resource-card" key={resource.id} onClick={() => placeResource(resource)}><div className="resource-icon">◇</div><div className="resource-info"><strong>{resource.name}</strong><small>{resource.source}</small></div><span className="add-icon">+</span>{resource.fileUrl && <button className="resource-delete" type="button" aria-label={`Eliminar ${resource.name}`} title="Eliminar de la biblioteca" disabled={mode === "view"} onClick={(event) => { event.stopPropagation(); removeResource(resource); }}>×</button>}</div>)}</div>
           </section>
           <section className="panel-section">
@@ -1000,10 +1074,10 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
           </section>
           <section className="panel-section tips"><p className="eyebrow">CONTROLES</p><p><kbd>Supr</kbd> elimina el objeto seleccionado</p><p>En <strong>Crear</strong> y <strong>Editar</strong> arrastra los controles.</p><p>En <strong>Visualizar</strong> la escena queda bloqueada.</p></section>
         </aside>
-        <section className="viewport-shell" onDragOver={(event) => { event.preventDefault(); setDropActive(true); }} onDragLeave={() => setDropActive(false)} onDrop={(event) => { event.preventDefault(); setDropActive(false); loadModel(event.dataTransfer.files[0]); }}>
+        <section className="viewport-shell" onDragOver={(event) => { event.preventDefault(); if (mode !== "view") setDropActive(true); }} onDragLeave={() => setDropActive(false)} onDrop={(event) => { event.preventDefault(); setDropActive(false); importFile(event.dataTransfer.files[0]); }}>
           <div className="viewport-toolbar"><div className="toolbar-status"><span className="status-dot"></span>{modeLabels[mode][0]}</div><div className="gizmo-tools">{[["translate", "↕ Mover"], ["rotate", "↻ Rotar"], ["scale", "⤢ Escalar"]].map(([key, label]) => <button key={key} className={`gizmo-tool ${gizmoMode === key ? "active" : ""}`} onClick={() => setGizmoMode(key)}>{label}</button>)}</div><div className="toolbar-help">Haz clic en un objeto y arrastra sus controles</div><span className="selection-label">{selectedObject?.userData.modelName || "Sin selección"}</span></div>
           <div ref={viewportRef} className="viewport"></div>
-          {dropActive && <div className="drop-hint visible">Suelta un archivo GLB/glTF para importarlo</div>}
+          {dropActive && <div className="drop-hint visible">Suelta un modelo 3D o una imagen para importarlos</div>}
           <div className="viewport-footer"><span>Y arriba · unidades en metros</span><span>{modeLabels[mode][1]}</span></div>
         </section>
         <aside className="inspector">

@@ -83,11 +83,11 @@ async function request(path, { method = "GET", body, token, headers } = {}) {
   return data;
 }
 
-async function uploadResource(token, file) {
+async function uploadResource(token, file, category = "modelos del proyecto") {
   const form = new FormData();
   form.append("file", file);
   form.append("name", file.name.replace(/\.[^.]+$/, ""));
-  form.append("category", "modelos del proyecto");
+  form.append("category", category);
   const response = await fetch(`${API_URL}/api/resources`, {
     method: "POST",
     headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
