@@ -284,6 +284,11 @@ kbd { background: var(--panel-2); border: 1px solid var(--border); color: var(--
 .dialog-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; overflow-y: auto; background: rgba(3, 5, 8, .7); backdrop-filter: blur(4px); }
 .dialog { width: min(560px, 100%); background: var(--panel); border: 1px solid #344052; border-radius: 12px; box-shadow: 0 30px 90px rgba(0, 0, 0, .55); max-height: calc(100vh - 40px); overflow-y: auto; }
 .dialog.small { width: min(440px, 100%); }
+.color-palette { margin: 10px 0; padding: 8px; border: 1px solid var(--border); border-radius: 7px; }
+.color-palette legend { color: var(--muted); font-size: 11px; padding: 0 4px; }
+.color-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 6px; }
+.color-swatches button, .color-swatches input { width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 5px; cursor: pointer; }
+.color-swatches button[aria-pressed="true"] { outline: 2px solid var(--accent); }
 .dialog-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 19px 20px 0; }
 .dialog-header h2 { font-size: 20px; letter-spacing: -.02em; margin: 0; }
 .dialog-body { padding: 17px 20px 20px; display: grid; gap: 13px; }

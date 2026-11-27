@@ -16,6 +16,57 @@ const modeLabels = {
   view: ["Modo visualizar · escena bloqueada", "Solo lectura"]
 };
 
+const palette = [
+  ["Marfil", "#e7e9ed"], ["Carbón", "#303742"], ["Arena", "#c4a484"],
+  ["Terracota", "#bc5948"], ["Verde", "#64825a"], ["Azul", "#507bb8"]
+];
+const floorColor = "#68717d";
+const wallColor = "#e7e9ed";
+const originalMaterials = new WeakMap();
+
+function ColorPalette({ label, color, onChange, onReset }) {
+  return (
+    <fieldset className="color-palette">
+      <legend>{label}</legend>
+      <div className="color-swatches">
+        {palette.map(([name, swatch]) => (
+          <button key={swatch} type="button" title={name} aria-label={name}
+            aria-pressed={color === swatch} style={{ backgroundColor: swatch }}
+            onClick={() => onChange(swatch)} />
+        ))}
+        <input type="color" aria-label={`Color personalizado de ${label.toLowerCase()}`}
+          value={color} onChange={(event) => onChange(event.target.value)} />
+      </div>
+      <button type="button" className="link-button" onClick={onReset}>Restablecer color</button>
+    </fieldset>
+  );
+}
+
+function defaultColor(object) {
+  const mesh = object.getObjectByProperty("isMesh", true);
+  const material = [mesh?.material].flat()[0];
+  return material?.color ? `#${material.color.getHexString()}` : wallColor;
+}
+
+function applyColor(object, color) {
+  if (color && !/^#[0-9a-f]{6}$/i.test(color)) return;
+  object.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    const original = originalMaterials.get(mesh) ?? mesh.material;
+    if (mesh.material !== original) {
+      for (const material of [mesh.material].flat()) material.dispose();
+    }
+    originalMaterials.set(mesh, original);
+    const tint = (material) => {
+      const copy = material.clone();
+      copy.color?.set(color);
+      return copy;
+    };
+    mesh.material = color ? (Array.isArray(original) ? original.map(tint) : tint(original)) : original;
+  });
+  object.userData.color = color || undefined;
+}
+
 function createPrimitive(type) {
   const group = new THREE.Group();
   const material = new THREE.MeshStandardMaterial({ color: type === "cube" ? 0xb9f36d : 0x72a8ff, roughness: 0.65 });
@@ -132,6 +183,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   const [projectName, setProjectName] = useState("Mi galería");
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [canvasSize, setCanvasSize] = useState({ x: 3, z: 5 });
+  const [floorTint, setFloorTint] = useState(floorColor);
 
   const notify = useCallback((message) => {
     setToast(message);
@@ -300,6 +352,12 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
     };
   }, []);
 
+  const setFloorColor = (color) => {
+    const next = /^#[0-9a-f]{6}$/i.test(color) ? color : floorColor;
+    sceneRef.current.userData.canvasFloor.material.color.set(next);
+    setFloorTint(next);
+  };
+
   const rebuildCanvas = (nextSize) => {
     const floor = sceneRef.current?.userData.canvasFloor;
     const grid = sceneRef.current?.userData.canvasGrid;
@@ -424,6 +482,10 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   };
 
   const createBoundaryWalls = (size = canvasSize) => {
+    const colors = Object.fromEntries(objectsRef.current
+      .filter((object) => object.userData.boundaryWall && object.userData.color)
+      .map((wall) => [wall.name, wall.userData.color]));
+    if (selectedRef.current?.userData.boundaryWall) deselect();
     removeBoundaryWalls();
     const height = 3;
     const halfX = size.x / 2;
@@ -435,6 +497,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
       createBoundaryWall("Pared este", size.z, height, new THREE.Vector3(halfX, 0, 0), Math.PI / 2)
     ];
     walls.forEach((wall) => {
+      if (colors[wall.name]) applyColor(wall, colors[wall.name]);
       sceneRef.current.add(wall);
       objectsRef.current.push(wall);
     });
@@ -620,20 +683,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   };
 
   const saveScene = () => {
-    const data = {
-      version: 1, format: "model-forge-scene",
-      canvas: { blocksX: canvasSize.x, blocksZ: canvasSize.z, blockSize: 1 },
-      objects: objectsRef.current.filter((object) => !object.userData.boundaryWall).map((object) => ({
-        instanceId: object.userData.instanceId, modelId: object.userData.modelId,
-          resourceType: object.userData.resourceType || object.userData.type || null,
-          type: object.userData.wall ? "wall" : "object",
-        width: object.userData.width, height: object.userData.height,
-        hasCollision: Boolean(object.userData.hasCollision),
-        position: { x: round(object.position.x), y: round(object.position.y), z: round(object.position.z) },
-        rotation: { x: round(object.rotation.x), y: round(object.rotation.y), z: round(object.rotation.z) },
-        scale: { x: round(object.scale.x), y: round(object.scale.y), z: round(object.scale.z) }
-      }))
-    };
+    const data = getSceneData();
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     link.download = "model-forge-scene.json";
@@ -645,7 +695,12 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   const getSceneData = () => ({
     version: 1,
     format: "model-forge-scene",
-    canvas: { blocksX: canvasSize.x, blocksZ: canvasSize.z, blockSize: 1 },
+    canvas: {
+      blocksX: canvasSize.x, blocksZ: canvasSize.z, blockSize: 1, floorColor: floorTint,
+      wallColors: Object.fromEntries(objectsRef.current
+        .filter((object) => object.userData.boundaryWall && object.userData.color)
+        .map((wall) => [wall.name, wall.userData.color]))
+    },
     objects: objectsRef.current.filter((object) => !object.userData.boundaryWall).map((object) => ({
       instanceId: object.userData.instanceId,
       modelId: object.userData.modelId,
@@ -653,7 +708,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
       resourceId: object.userData.resourceId || null,
       resourceType: object.userData.resourceType || object.userData.type || null,
       type: object.userData.wall ? "wall" : "object",
-      width: object.userData.width, height: object.userData.height,
+      width: object.userData.width, height: object.userData.height, color: object.userData.color,
       hasCollision: Boolean(object.userData.hasCollision),
       position: { x: round(object.position.x), y: round(object.position.y), z: round(object.position.z) },
       rotation: { x: round(object.rotation.x), y: round(object.rotation.y), z: round(object.rotation.z) },
@@ -695,9 +750,13 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   const loadProjectScene = async (project) => {
     clearSceneSilently();
     const data = project.data || {};
-    if (data.canvas) rebuildCanvas({
-      x: Math.max(1, Number(data.canvas.blocksX) || 3),
-      z: Math.max(1, Number(data.canvas.blocksZ) || 5)
+    rebuildCanvas({
+      x: Math.max(1, Number(data.canvas?.blocksX) || 3),
+      z: Math.max(1, Number(data.canvas?.blocksZ) || 5)
+    });
+    setFloorColor(data.canvas?.floorColor);
+    objectsRef.current.filter((object) => object.userData.boundaryWall).forEach((wall) => {
+      applyColor(wall, data.canvas?.wallColors?.[wall.name]);
     });
     const storedResources = await api.listResources(session.access_token);
     const resourcesById = new Map([...resources, ...storedResources.map((resource) => ({
@@ -748,6 +807,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
       object.position.set(saved.position?.x || 0, saved.position?.y || 0, saved.position?.z || 0);
       object.rotation.set(saved.rotation?.x || 0, saved.rotation?.y || 0, saved.rotation?.z || 0);
       object.scale.set(saved.scale?.x || 1, saved.scale?.y || 1, saved.scale?.z || 1);
+      if (saved.color) applyColor(object, saved.color);
       keepObjectOnFloor(object);
       sceneRef.current.add(object);
       objectsRef.current.push(object);
@@ -805,6 +865,8 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
 
   const createProject = () => {
     clearSceneSilently();
+    removeBoundaryWalls();
+    setFloorColor(floorColor);
     setProjectId(null);
     setProjectName("Nuevo proyecto");
     setCanvasSize({ x: 3, z: 5 });
@@ -813,17 +875,17 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   };
 
   const clearScene = () => {
-    objectsRef.current
-      .filter((object) => !object.userData.boundaryWall)
-      .forEach((object) => sceneRef.current.remove(object));
-    objectsRef.current = objectsRef.current.filter((object) => object.userData.boundaryWall);
-    deselect();
+    clearSceneSilently();
     notify("Escena limpiada");
   };
 
   const transformFields = ["position", "rotation", "scale"];
   const axes = ["x", "y", "z"];
   const selectedObject = selectedRef.current;
+  const changeObjectColor = (color) => {
+    applyColor(selectedObject, color);
+    sync();
+  };
 
   return (
     <>
@@ -867,6 +929,8 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
               <label>Bloques Z<input type="number" min="1" max="30" step="1" value={canvasSize.z} disabled={mode === "view"} onChange={(event) => rebuildCanvas({ ...canvasSize, z: Math.max(1, Math.round(Number(event.target.value) || 1)) })} /></label>
             </div>
             <small className="panel-help">Cada bloque mide 1 metro. Suelo con colisión.</small>
+            {mode !== "view" && <ColorPalette label="Color del suelo" color={floorTint}
+              onChange={setFloorColor} onReset={() => setFloorColor(floorColor)} />}
             <div className="construction-actions">
               <button className="button primary" disabled={mode === "view"} onClick={addWall}>＋ Crear pared</button>
               <button className="button" disabled={!selectedObject?.userData.wall || mode === "view"} onClick={() => rotateSelected(90)}>Girar 90°</button>
@@ -894,6 +958,9 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
         <aside className="inspector">
           <div className="inspector-header"><p className="eyebrow">INSPECTOR</p><h2>{selectedObject?.userData.modelName || "Sin selección"}</h2><p>{selectedObject ? (mode === "view" ? "La escena está bloqueada en Modo visualizar." : "Usa los controles sobre el objeto para transformarlo.") : "Selecciona un objeto en Modo crear o Editar."}</p></div>
           <div className={`transform-fields ${!selectedObject || mode === "view" ? "is-disabled" : ""}`}>
+            {selectedObject && mode !== "view" && <ColorPalette label="Color de la selección"
+              color={selectedObject.userData.color || defaultColor(selectedObject)}
+              onChange={changeObjectColor} onReset={() => changeObjectColor(undefined)} />}
             {selectedObject?.userData.wall && <div className="field-group"><div className="field-heading"><span>Dimensiones de pared</span><span className="axis-label">METROS</span></div><div className="vector-fields"><label><i className="x">ANCHO</i><input disabled={mode === "view" || selectedObject.userData.boundaryWall} type="number" min="0.1" step="0.1" value={selectedObject.userData.width} onChange={(event) => updateWallDimensions("width", event.target.value)} /></label><label><i className="y">ALTO</i><input disabled={mode === "view"} type="number" min="0.1" step="0.1" value={selectedObject.userData.height} onChange={(event) => updateWallDimensions("height", event.target.value)} /></label></div><small className="panel-help">{selectedObject.userData.boundaryWall ? "Pared perimetral con colisión. Solo se puede cambiar el alto." : "Colisión tipo caja activa. Base fija en el suelo."}</small></div>}
             {transformFields.map((type) => <div className="field-group" key={type}><div className="field-heading"><span>{type === "position" ? "Posición" : type === "rotation" ? "Rotación" : "Escala"}</span><span className="axis-label">{type === "rotation" ? "GRADOS" : "XYZ"}</span></div><div className="vector-fields">{axes.map((axis) => <label key={axis}><i className={axis}>{axis.toUpperCase()}</i><input disabled={!selectedObject || mode === "view"} type="number" step={type === "rotation" ? "1" : "0.1"} value={transformValues ? Number(transformValues[type][axis]).toFixed(2) : ""} onChange={(event) => setTransformValue(type, axis, event.target.value)} /></label>)}</div></div>)}
           </div>
