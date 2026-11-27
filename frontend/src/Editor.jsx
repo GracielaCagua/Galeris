@@ -157,6 +157,9 @@ const bytes = (value) => `${(value / 1024 / 1024).toFixed(2)} MB`;
 export default function Editor({ session, onLogout, onOpenAdmin, initialProject = null }) {
   const viewportRef = useRef(null);
   const sceneRef = useRef(null);
+  const captureRef = useRef(null);
+  const previewDialogRef = useRef(null);
+  const snapshotRef = useRef(null);
   const transformRef = useRef(null);
   const objectsRef = useRef([]);
   const selectedRef = useRef(null);
@@ -183,6 +186,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   const [projectName, setProjectName] = useState("Mi galería");
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [canvasSize, setCanvasSize] = useState({ x: 3, z: 5 });
+  const [preview, setPreview] = useState(null);
   const [floorTint, setFloorTint] = useState(floorColor);
 
   const notify = useCallback((message) => {
@@ -342,15 +346,61 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
       renderer.render(scene, camera);
     };
     render();
+    captureRef.current = () => {
+      const helper = transform.getHelper();
+      const grid = scene.userData.canvasGrid;
+      const showHelper = helper.visible;
+      const showGrid = grid.visible;
+      const snapshot = document.createElement("canvas");
+      snapshot.width = renderer.domElement.width;
+      snapshot.height = renderer.domElement.height;
+      try {
+        helper.visible = false;
+        grid.visible = false;
+        renderer.render(scene, camera);
+        snapshot.getContext("2d").drawImage(renderer.domElement, 0, 0);
+        return snapshot;
+      } finally {
+        helper.visible = showHelper;
+        grid.visible = showGrid;
+      }
+    };
     return () => {
+      captureRef.current = null;
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", onResize);
       viewport.removeEventListener("pointerdown", pointerDown);
       viewport.removeEventListener("pointerup", pointerUp);
+      orbit.dispose();
+      transform.dispose();
       renderer.dispose();
       viewport.removeChild(renderer.domElement);
     };
   }, []);
+
+  const previewScene = () => {
+    try {
+      const snapshot = captureRef.current?.();
+      if (!snapshot) return;
+      setPreview(snapshot.toDataURL("image/png"));
+      snapshotRef.current = snapshot;
+      previewDialogRef.current.showModal();
+    } catch {
+      notify("No se pudo capturar la escena.");
+    }
+  };
+
+  const downloadCapture = (format) => {
+    const filename = projectName.trim().replace(/[<>:"/\\|?*]/g, "-") || "galeris";
+    snapshotRef.current?.toBlob((blob) => {
+      if (!blob) return notify("No se pudo exportar la captura.");
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `${filename}.${format === "jpeg" ? "jpg" : format}`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }, `image/${format}`, 0.92);
+  };
 
   const setFloorColor = (color) => {
     const next = /^#[0-9a-f]{6}$/i.test(color) ? color : floorColor;
@@ -896,6 +946,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
           {session?.user?.role === "admin" && <button className="button secondary" onClick={onOpenAdmin}>Usuarios</button>}
           <button className="button secondary" onClick={saveProject}>Guardar proyecto</button>
           <button className="button secondary" onClick={saveScene}>Exportar JSON</button>
+          <button className="button secondary" onClick={previewScene}>Vista previa / Capturar</button>
           <button className="button danger" onClick={clearScene}>Limpiar</button>
           <div className="editor-user" title={`${session?.user?.full_name || session?.user?.username || "Invitado"} · ${roleLabel(session?.user?.role)}`}>
             <span className="editor-avatar">{initials(session?.user?.full_name || session?.user?.username || "Invitado")}</span>
@@ -967,6 +1018,18 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
           <div className="inspector-footer"><div className="model-meta"><span>IDENTIFICADOR</span><code>{selectedObject?.userData.modelId || "—"}</code></div><button className="button danger full" disabled={!selectedObject || mode === "view"} onClick={removeSelected}>Eliminar objeto</button><button className="link-button scale-link" disabled={!selectedObject || mode === "view"} onClick={() => setUniformScale(!uniformScale)}>{uniformScale ? "Escala vinculada" : "Escala libre"}</button></div>
         </aside>
       </main>
+      <dialog ref={previewDialogRef} className="dialog capture-dialog" aria-labelledby="capture-title"
+        onClose={() => { setPreview(null); snapshotRef.current = null; }}>
+        <div className="dialog-header"><h2 id="capture-title">Vista previa de la captura</h2></div>
+        <div className="dialog-body">
+          {preview && <img className="capture-image" src={preview} alt="Escena 3D desde el ángulo actual" />}
+          <div className="dialog-footer">
+            <form method="dialog"><button type="submit" className="button">Cerrar</button></form>
+            <button type="button" className="button secondary" onClick={() => downloadCapture("jpeg")}>Descargar JPG</button>
+            <button type="button" className="button primary" onClick={() => downloadCapture("png")}>Descargar PNG</button>
+          </div>
+        </div>
+      </dialog>
       {toast && <div className="toast visible">{toast}</div>}
     </>
   );
