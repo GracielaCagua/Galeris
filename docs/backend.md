@@ -108,3 +108,22 @@ Godot y el frontend solo conocen la API HTTP, así que migrar no los afecta:
 - **Archivos:** hay que implementar el contrato `FileStorage` de
   `backend/app/storage.py` (`save`, `resolve` y `delete`) para el proveedor
   elegido y usarlo en `create_app`.
+
+### Verificación de correo con Gmail
+
+El registro público crea la cuenta pendiente y envía un enlace de confirmación
+válido durante 24 horas. La cuenta no puede iniciar sesión hasta confirmar el
+correo. Configura estas variables en `backend/.env`:
+
+```dotenv
+GALLERIS_PUBLIC_URL=http://localhost:5173
+GALLERIS_SMTP_HOST=smtp.gmail.com
+GALLERIS_SMTP_PORT=587
+GALLERIS_SMTP_USER=Galeris@gmail.com
+GALLERIS_SMTP_PASSWORD=tu-contraseña-de-aplicacion
+GALLERIS_MAIL_FROM=Galeris@gmail.com
+```
+
+En Gmail debes activar la verificación en dos pasos y generar una contraseña de
+aplicación de 16 caracteres. No uses ni publiques la contraseña normal de la
+cuenta. Estas variables no deben subirse al repositorio.

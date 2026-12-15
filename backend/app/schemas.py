@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from datetime import datetime
 from typing import Literal
 
@@ -19,6 +21,11 @@ class RegisterRequest(BaseModel):
     email: str = Field(min_length=5, max_length=255, pattern=EMAIL_PATTERN)
     full_name: str = Field(default="", max_length=255)
     password: str = Field(min_length=8, max_length=128)
+
+
+class RegistrationResponse(BaseModel):
+    message: str
+    user: UserRead
 
 
 class ResourceRead(BaseModel):

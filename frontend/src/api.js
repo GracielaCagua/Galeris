@@ -102,6 +102,7 @@ export const api = {
   baseUrl: API_URL,
   login: (username, password) => request("/api/auth/login", { method: "POST", body: { username, password } }),
   register: (payload) => request("/api/auth/register", { method: "POST", body: payload }),
+  verifyEmail: (token) => request(`/api/auth/verify-email?token=${encodeURIComponent(token)}`),
   me: (token) => request("/api/auth/me", { token }),
   logout: (token) => request("/api/auth/logout", { method: "POST", token }),
   listProjects: (token) => request("/api/projects", { token }),
