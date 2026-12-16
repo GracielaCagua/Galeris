@@ -19,7 +19,7 @@ const modeLabels = {
 
 function createPrimitive(type) {
   const group = new THREE.Group();
-  const material = new THREE.MeshStandardMaterial({ color: type === "cube" ? 0xb9f36d : 0x72a8ff, roughness: 0.65 });
+  const material = new THREE.MeshStandardMaterial({ color: type === "cube" ? 0x0059a8 : 0x46a4ff, roughness: 0.65 });
   const geometry = type === "cube"
     ? new THREE.BoxGeometry(1.25, 1.25, 1.25)
     : new THREE.SphereGeometry(0.78, 32, 20);
@@ -65,7 +65,7 @@ const snapToTenth = (value) => Math.round(value * 10) / 10;
 
 function createCanvasGrid(width, depth) {
   const group = new THREE.Group();
-  const material = new THREE.LineBasicMaterial({ color: 0x35404f });
+  const material = new THREE.LineBasicMaterial({ color: 0x005689 });
   const points = [];
   const halfWidth = width / 2;
   const halfDepth = depth / 2;
@@ -107,7 +107,7 @@ function createFrame() {
   const group = new THREE.Group();
   const frame = new THREE.Mesh(
     new THREE.BoxGeometry(width, height, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0x6b4529, roughness: 0.7 })
+    new THREE.MeshStandardMaterial({ color: 0x005588, roughness: 0.7 })
   );
   frame.position.y = height / 2;
   frame.castShadow = true;
@@ -240,7 +240,7 @@ export default function Editor({ session, onLogout, onOpenAdmin, initialProject 
   useEffect(() => {
     const viewport = viewportRef.current;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#0b0e14");
+    scene.background = new THREE.Color("#071827");
     const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
     camera.position.set(7, 5, 8);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
